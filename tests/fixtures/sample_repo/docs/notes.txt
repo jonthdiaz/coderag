@@ -1,0 +1,2 @@
+Plain text notes.
+Retry failed webhooks with exponential backoff.
