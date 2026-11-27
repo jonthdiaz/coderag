@@ -59,6 +59,26 @@ class SearchConfig:
     candidates: int = 50
     rerank: bool = False
     rerank_model: str = "ms-marco-MiniLM-L-12-v2"
+    # Test files repeat the identifiers of the code they test in short chunks, so they tend
+    # to outrank the implementation. Their scores are multiplied by this factor (1.0 turns
+    # the demotion off). Queries that mention "test" are left alone.
+    test_weight: float = 0.5
+    test_patterns: list[str] = field(
+        default_factory=lambda: [
+            "tests/",
+            "test/",
+            "__tests__/",
+            "test_*.py",
+            "*_test.py",
+            "*_test.go",
+            "*.test.ts",
+            "*.test.tsx",
+            "*.test.js",
+            "*.spec.ts",
+            "*.spec.js",
+            "conftest.py",
+        ]
+    )
 
 
 @dataclass

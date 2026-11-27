@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import pathspec
+
 from coderag.config import Config
 from coderag.embeddings import Embedder, make_embedder
 from coderag.fusion import reciprocal_rank_fusion
@@ -16,6 +18,7 @@ from coderag.lexical import BM25Index
 from coderag.models import SearchResult
 from coderag.rerank import FlashRankReranker, RerankUnavailable
 from coderag.store import VectorStore, build_where
+from coderag.tokenize import tokenize
 
 MODES = ("vector", "bm25", "hybrid")
 log = logging.getLogger(__name__)
@@ -51,6 +54,30 @@ def path_matches(path: str, pattern: str) -> bool:
     return "**/" in pattern and fnmatch.fnmatchcase(path, pattern.replace("**/", ""))
 
 
+def apply_path_prior(
+    scored: list[tuple[str, float]],
+    paths: dict[str, str],
+    spec: pathspec.PathSpec,
+    weight: float,
+) -> list[tuple[str, float]]:
+    """Scale the scores of chunks whose path matches ``spec`` by ``weight`` and re-sort.
+
+    Negative scores (possible with cosine similarity) are pushed further down rather than up.
+    """
+    if weight == 1.0:
+        return scored
+    out = []
+    for cid, score in scored:
+        if spec.match_file(paths.get(cid, "")):
+            score = score - (1.0 - weight) * abs(score)
+        out.append((cid, score))
+    return sorted(out, key=lambda kv: -kv[1])
+
+
+def _mentions_tests(query: str) -> bool:
+    return any(t in ("test", "tests", "spec", "specs") for t in tokenize(query))
+
+
 class Searcher:
     def __init__(self, repo_root: Path, cfg: Config, embedder: Embedder | None = None) -> None:
         self.repo_root = repo_root.resolve()
@@ -71,6 +98,7 @@ class Searcher:
         self.bm25 = BM25Index.load(self.paths.bm25)
         self._reranker: FlashRankReranker | None = None
         self._rerank_failed = False
+        self._test_spec = pathspec.GitIgnoreSpec.from_lines(cfg.search.test_patterns)
 
     def reload(self) -> None:
         """Pick up changes after a reindex."""
@@ -78,16 +106,24 @@ class Searcher:
 
     # Retrievers --------------------------------------------------------------------------
 
-    def _vector(self, query: str, n: int, filters: Filters) -> list[tuple[str, float]]:
+    def _vector(self, query: str, n: int, filters: Filters, paths: dict[str, str]):
         where = build_where(filters.language, filters.kind)
         # Chroma can't filter by glob, so over-fetch and filter here.
         fetch = n * 4 if filters.path_glob else n
         hits = self.store.query(self.embedder.embed_query(query), fetch, where)
-        return [(cid, score) for cid, score, meta in hits if filters.accepts(meta)][:n]
+        out = []
+        for cid, score, meta in hits:
+            if filters.accepts(meta):
+                paths[cid] = str(meta.get("path", ""))
+                out.append((cid, score))
+        return out[:n]
 
-    def _bm25(self, query: str, n: int, filters: Filters) -> list[tuple[str, float]]:
+    def _bm25(self, query: str, n: int, filters: Filters, paths: dict[str, str]):
         accept = filters.accepts if filters.active else None
-        return self.bm25.search(query, n, accept)
+        hits = self.bm25.search(query, n, accept)
+        for cid, _ in hits:
+            paths[cid] = str(self.bm25.meta(cid).get("path", ""))
+        return hits
 
     # Public API --------------------------------------------------------------------------
 
@@ -111,13 +147,14 @@ class Searcher:
 
         n = max(self.cfg.search.candidates, k)
         ranks: dict[str, dict[str, int]] = {}
+        paths: dict[str, str] = {}
         lists: list[list[tuple[str, float]]] = []
         if mode in ("vector", "hybrid"):
-            lists.append(self._vector(query, n, filters))
+            lists.append(self._vector(query, n, filters, paths))
             for r, (cid, _) in enumerate(lists[-1], 1):
                 ranks.setdefault(cid, {})["vector"] = r
         if mode in ("bm25", "hybrid"):
-            lists.append(self._bm25(query, n, filters))
+            lists.append(self._bm25(query, n, filters, paths))
             for r, (cid, _) in enumerate(lists[-1], 1):
                 ranks.setdefault(cid, {})["bm25"] = r
 
@@ -127,6 +164,9 @@ class Searcher:
             )
         else:
             scored = lists[0]  # raw cosine similarity or BM25 score
+
+        if not _mentions_tests(query):
+            scored = apply_path_prior(scored, paths, self._test_spec, self.cfg.search.test_weight)
 
         if rerank:
             scored = self._apply_rerank(query, scored, k)
