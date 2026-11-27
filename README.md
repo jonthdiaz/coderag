@@ -193,10 +193,10 @@ Did it land on the exact function or method (`--granularity symbol`, the default
 
 | mode | hit@1 | recall@10 | MRR | nDCG@10 |
 |---|---:|---:|---:|---:|
-| vector (hash) | 0.286 | 0.661 | 0.425 | 0.478 |
+| vector (hash) | 0.286 | 0.661 | 0.424 | 0.477 |
 | bm25 | 0.214 | 0.625 | 0.355 | 0.417 |
 | hybrid | 0.214 | 0.714 | 0.385 | 0.465 |
-| hybrid + rerank | 0.143 | 0.661 | 0.300 | 0.382 |
+| hybrid + rerank | 0.143 | 0.679 | 0.305 | 0.390 |
 
 At file level hybrid has the best MRR and nDCG and ties the vector mode on hit@1. At symbol
 level the hash "vector" mode beats it on MRR and nDCG, and hybrid only wins on recall. I don't
@@ -206,7 +206,7 @@ fusion has little to work with. The cross-encoder (`ms-marco-MiniLM-L-12-v2`, tr
 passages) made results worse and cost about 1.5 s per query on CPU.
 
 The change that mattered most was demoting test files and prose. With both priors off,
-hybrid file-level MRR is 0.600 instead of 0.887, because tests and docs describe each
+hybrid file-level MRR is 0.603 instead of 0.887, because tests and docs describe each
 function in the same words as the queries.
 
 How the set was built, per-query misses, and how to reproduce: [docs/evaluation.md](docs/evaluation.md).

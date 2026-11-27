@@ -135,7 +135,7 @@ single repository (tens of thousands of chunks) this is fast enough and easy to 
    they test in short chunks, docs describe them in the same words a person searches with,
    and both retrievers reward that. The test prior is skipped when the query contains "test"
    or "spec", the prose prior when it contains "doc", "docs", "readme" or "guide". On this
-   repo's golden set the two together raise hybrid file-level MRR from 0.600 to 0.887; see
+   repo's golden set the two together raise hybrid file-level MRR from 0.603 to 0.887; see
    [evaluation.md](evaluation.md).
 4. Optionally reranks the top `max(3k, 20)` with a FlashRank cross-encoder. If FlashRank isn't
    installed or its model can't be loaded, search logs a warning and returns the fused order.

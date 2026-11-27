@@ -43,19 +43,19 @@ Symbol level:
 
 | mode | hit@1 | recall@10 | MRR | nDCG@10 | p50 latency |
 |---|---:|---:|---:|---:|---:|
-| vector | 0.286 | 0.661 | 0.425 | 0.478 | 3.4 ms |
+| vector | 0.286 | 0.661 | 0.424 | 0.477 | 3.2 ms |
 | bm25 | 0.214 | 0.625 | 0.355 | 0.417 | 0.9 ms |
-| hybrid | 0.214 | 0.714 | 0.385 | 0.465 | 3.8 ms |
-| hybrid+rerank | 0.143 | 0.661 | 0.300 | 0.382 | 1537 ms |
+| hybrid | 0.214 | 0.714 | 0.385 | 0.465 | 3.6 ms |
+| hybrid+rerank | 0.143 | 0.679 | 0.305 | 0.390 | 1526 ms |
 
 File level:
 
 | mode | hit@1 | recall@10 | MRR | nDCG@10 | p50 latency |
 |---|---:|---:|---:|---:|---:|
-| vector | 0.786 | 1.000 | 0.872 | 0.895 | 3.9 ms |
-| bm25 | 0.714 | 1.000 | 0.836 | 0.878 | 1.3 ms |
-| hybrid | 0.786 | 1.000 | 0.887 | 0.914 | 4.0 ms |
-| hybrid+rerank | 0.571 | 0.982 | 0.721 | 0.784 | 1504 ms |
+| vector | 0.786 | 1.000 | 0.872 | 0.895 | 3.0 ms |
+| bm25 | 0.714 | 1.000 | 0.836 | 0.878 | 0.9 ms |
+| hybrid | 0.786 | 1.000 | 0.887 | 0.914 | 3.7 ms |
+| hybrid+rerank | 0.571 | 0.982 | 0.721 | 0.784 | 1517 ms |
 
 ## What I take from this
 
@@ -73,7 +73,7 @@ rank 1, BM25 misses it, and hybrid ends up with it at rank 4. With a neural embe
 lists should disagree more, which is the situation RRF is good at. I haven't measured that
 yet.
 
-The cross-encoder makes things worse on this set (symbol MRR 0.300 against 0.385, file MRR
+The cross-encoder makes things worse on this set (symbol MRR 0.305 against 0.385, file MRR
 0.721 against 0.887) and adds about 1.5 s per query. `ms-marco-MiniLM-L-12-v2` was trained on
 web search passages, not code. My guess is that it prefers chunks that read like English, such
 as module docstrings, over terse function bodies, but I haven't checked that query by query.
@@ -106,9 +106,9 @@ All rows use the same index and golden set; only the setting in the first column
 
 | test_weight | doc_weight | hybrid MRR (symbol) | hybrid MRR (file) | vector MRR (file) | bm25 MRR (file) |
 |---:|---:|---:|---:|---:|---:|
-| 1.0 | 1.0 | 0.268 | 0.600 | 0.610 | 0.641 |
+| 1.0 | 1.0 | 0.268 | 0.603 | 0.610 | 0.641 |
 | 1.0 | 0.5 | 0.299 | 0.665 | 0.669 | 0.703 |
-| 0.5 | 1.0 | 0.314 | 0.719 | 0.748 | 0.735 |
+| 0.5 | 1.0 | 0.315 | 0.719 | 0.748 | 0.735 |
 | 0.5 | 0.5 | 0.385 | 0.887 | 0.872 | 0.836 |
 
 Without either prior, hybrid ranks the right file first in only 11 of 28 queries.
@@ -147,6 +147,10 @@ Repeated runs on an unchanged index give identical numbers. The first eval right
 incremental reindex has differed by up to 0.003 MRR from later runs, which I attribute to
 Chroma's approximate HNSW search. The reports above were taken after a warm-up run.
 
+The README and `docs/` are part of the corpus, so editing them changes the results a little.
+While writing these pages, the default-settings rows didn't move by more than 0.001, and the
+ablation and rerank rows moved by up to 0.03.
+
 ## Reproducing
 
 ```bash
@@ -183,7 +187,7 @@ relevant result.
 | skip-unchanged | skip files that did not change since the last run | 2 | 6 | 2 | 1 |
 | file-hash | compute sha256 of a file in blocks | 1 | 1 | 1 | 1 |
 | manifest-load | read the manifest of indexed files from disk | 2 | 1 | 1 | 1 |
-| gitignore | honor nested .gitignore files when walking the repository | 8 | - | 9 | 1 |
+| gitignore | honor nested .gitignore files when walking the repository | 9 | - | 9 | 1 |
 | binary-sniff | detect binary files by looking for NUL bytes | 1 | 2 | 1 | 1 |
 | generated-marker | is this file generated code with a DO NOT EDIT header | 1 | 7 | 3 | 2 |
 | camel-split | split camelCase identifiers into words | 1 | - | 4 | 1 |
