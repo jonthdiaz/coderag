@@ -1,0 +1,22 @@
+# coderag settings for indexing this repository itself.
+# Every value can also be set with CODERAG_<SECTION>_<KEY>, e.g. CODERAG_EMBEDDING_PROVIDER.
+
+[index]
+# The fixture repo is test data, not part of coderag.
+exclude = ["tests/fixtures/"]
+
+[search]
+mode = "hybrid"
+k = 10
+rrf_k = 60
+candidates = 50
+
+[embedding]
+# "hash" runs offline. To use a real model through Ollama:
+#   provider = "openai"
+#   base_url = "http://localhost:11434/v1"
+#   model = "nomic-embed-text"
+#   query_prefix = "search_query: "
+#   document_prefix = "search_document: "
+provider = "hash"
+dim = 512
