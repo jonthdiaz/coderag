@@ -1,0 +1,190 @@
+# Golden queries over coderag's own source tree.
+#
+# Run from the repo root:  coderag eval examples/golden/self.yaml
+#
+# The queries were written before the first eval run and have not been reworded to chase
+# better numbers. About half of them use the words a person would type without knowing the
+# code ("skip files that didn't change"), the rest lean on identifiers or exact terms. Edit
+# the expected paths if you move code around; don't edit the queries to make a miss go away.
+name: coderag-self
+k: 10
+queries:
+  - id: rrf
+    query: reciprocal rank fusion
+    expected:
+      - path: src/coderag/fusion.py
+        symbol: reciprocal_rank_fusion
+
+  - id: merge-rankings
+    query: merge two ranked result lists into one without normalizing scores
+    expected:
+      - path: src/coderag/fusion.py
+        symbol: reciprocal_rank_fusion
+
+  - id: skip-unchanged
+    query: skip files that did not change since the last run
+    expected:
+      - path: src/coderag/indexer.py
+        symbol: Indexer.run
+
+  - id: file-hash
+    query: compute sha256 of a file in blocks
+    expected:
+      - path: src/coderag/indexer.py
+        symbol: sha256_file
+
+  - id: manifest-load
+    query: read the manifest of indexed files from disk
+    expected:
+      - path: src/coderag/indexer.py
+        symbol: Manifest.load
+
+  - id: gitignore
+    query: honor nested .gitignore files when walking the repository
+    expected:
+      - path: src/coderag/discovery.py
+        symbol: _IgnoreStack.ignored
+      - path: src/coderag/discovery.py
+        symbol: discover
+
+  - id: binary-sniff
+    query: detect binary files by looking for NUL bytes
+    expected:
+      - path: src/coderag/discovery.py
+        symbol: looks_binary
+
+  - id: generated-marker
+    query: is this file generated code with a DO NOT EDIT header
+    expected:
+      - path: src/coderag/discovery.py
+        symbol: looks_generated
+
+  - id: camel-split
+    query: split camelCase identifiers into words
+    expected:
+      - path: src/coderag/tokenize.py
+        symbol: split_identifier
+
+  - id: bm25-score
+    query: okapi bm25 scoring with k1 and b length normalization
+    expected:
+      - path: src/coderag/lexical.py
+        symbol: BM25Index.search
+
+  - id: idf
+    query: inverse document frequency of a term
+    expected:
+      - path: src/coderag/lexical.py
+        symbol: BM25Index.idf
+
+  - id: bm25-persist
+    query: save the keyword index to a json file atomically
+    expected:
+      - path: src/coderag/lexical.py
+        symbol: BM25Index.save
+
+  - id: hash-embed
+    query: offline embedding using feature hashing of tokens and character trigrams
+    expected:
+      - path: src/coderag/embeddings.py
+        symbol: HashEmbedder._embed
+      - path: src/coderag/embeddings.py
+        symbol: HashEmbedder._features
+
+  - id: embed-retry
+    query: retry the embeddings http request with exponential backoff on 429 and 5xx
+    expected:
+      - path: src/coderag/embeddings.py
+        symbol: OpenAICompatibleEmbedder._post
+
+  - id: pick-embedder
+    query: choose which embedding backend to construct from settings
+    expected:
+      - path: src/coderag/embeddings.py
+        symbol: make_embedder
+
+  - id: chroma-where
+    query: build a chroma where clause for language and kind
+    expected:
+      - path: src/coderag/store.py
+        symbol: build_where
+
+  - id: vector-query
+    query: nearest neighbour lookup returning cosine similarity
+    expected:
+      - path: src/coderag/store.py
+        symbol: VectorStore.query
+
+  - id: go-receiver
+    query: find the receiver type name of a Go method
+    expected:
+      - path: src/coderag/chunking/ast.py
+        symbol: _go_receiver_type
+
+  - id: arrow-functions
+    query: treat const arrow functions in javascript as named functions
+    expected:
+      - path: src/coderag/chunking/ast.py
+        symbol: _classify_js
+
+  - id: doc-comments
+    query: attach the comment right above a function to its chunk
+    expected:
+      - path: src/coderag/chunking/ast.py
+        symbol: _Walker.walk
+
+  - id: markdown-headings
+    query: split markdown into sections by heading but ignore fenced code blocks
+    expected:
+      - path: src/coderag/chunking/markdown.py
+        symbol: chunk_markdown
+
+  - id: line-windows
+    query: overlapping line windows for long text
+    expected:
+      - path: src/coderag/chunking/text.py
+        symbol: windows
+
+  - id: path-glob
+    query: filter results by a path glob with double star
+    expected:
+      - path: src/coderag/search.py
+        symbol: path_matches
+      - path: src/coderag/search.py
+        symbol: Filters.accepts
+
+  - id: rerank-fallback
+    query: what happens when the cross-encoder reranker is not installed
+    expected:
+      - path: src/coderag/search.py
+        symbol: Searcher._apply_rerank
+      - path: src/coderag/rerank.py
+        symbol: FlashRankReranker.__init__
+
+  - id: ndcg
+    query: discounted cumulative gain
+    expected:
+      - path: src/coderag/evals/metrics.py
+        symbol: dcg
+      - path: src/coderag/evals/metrics.py
+        symbol: score_query
+
+  - id: ci-gate
+    query: fail the build when retrieval quality drops below a threshold
+    expected:
+      - path: src/coderag/evals/runner.py
+        symbol: check_gate
+      - path: src/coderag/cli.py
+        symbol: cmd_eval
+
+  - id: env-overrides
+    query: override settings from CODERAG_ environment variables
+    expected:
+      - path: src/coderag/config.py
+        symbol: load_config
+
+  - id: mcp-tools
+    query: register the tools exposed to MCP clients
+    expected:
+      - path: src/coderag/mcp_server.py
+        symbol: build_server

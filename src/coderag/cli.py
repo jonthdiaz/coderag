@@ -13,7 +13,7 @@ from coderag import __version__
 from coderag.config import Config, ConfigError, load_config
 from coderag.evals import load_golden, run_eval
 from coderag.evals.golden import GoldenFileError
-from coderag.evals.metrics import METRICS
+from coderag.evals.metrics import GRANULARITIES, METRICS
 from coderag.evals.runner import EVAL_MODES, check_gate
 from coderag.indexer import Indexer, index_status
 from coderag.models import SearchResult
@@ -109,10 +109,13 @@ def cmd_eval(args: argparse.Namespace) -> int:
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
     if not args.no_index:
         Indexer(repo, cfg).run(progress=None if args.quiet else _err)
-    report = run_eval(Searcher(repo, cfg), golden, modes, k=args.k)
+    report = run_eval(Searcher(repo, cfg), golden, modes, k=args.k, granularity=args.granularity)
 
     md = report.to_markdown()
-    print(f"golden set: {golden.name} ({len(golden.queries)} queries), embedder: {report.embedder}")
+    print(
+        f"golden set: {golden.name} ({len(golden.queries)} queries), "
+        f"embedder: {report.embedder}, scored per {report.granularity}"
+    )
     print(md)
     if args.show_misses:
         for m in report.modes:
@@ -218,6 +221,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     s.add_argument("--metric", choices=METRICS, default="mrr")
     s.add_argument("--gate-mode", default=None, help="mode to gate on (default: last mode)")
+    s.add_argument(
+        "--granularity",
+        choices=GRANULARITIES,
+        default="symbol",
+        help="match expected symbols, or only expected files",
+    )
     s.add_argument("--no-index", action="store_true", help="don't update the index first")
     s.add_argument("--show-misses", action="store_true", help="list queries with no hit")
     s.add_argument("-q", "--quiet", action="store_true")

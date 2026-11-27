@@ -46,6 +46,17 @@ def test_same_file_twice_is_credited_once():
     assert s.ndcg == pytest.approx(1 / dcg([1, 1]))
 
 
+def test_file_granularity_ignores_symbols_and_dedupes_paths():
+    exp = (Expected("a.py", "f"), Expected("a.py", "g"), Expected("b.py", "h"))
+    results = [("a.py", "module"), ("b.py", "other")]
+    sym = score_query(results, exp, k=10)
+    assert sym.recall == 0.0 and sym.first_relevant_rank is None
+    file = score_query(results, exp, k=10, granularity="file")
+    assert file.recall == 1.0 and file.hit_at_1 == 1.0 and file.ndcg == pytest.approx(1.0)
+    with pytest.raises(ValueError):
+        score_query(results, exp, k=10, granularity="line")
+
+
 def test_results_beyond_k_do_not_count():
     s = score_query([("x", ""), ("y", ""), ("a.py", "")], (Expected("a.py"),), k=2)
     assert s.reciprocal_rank == 0.0 and s.first_relevant_rank is None

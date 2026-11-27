@@ -29,6 +29,7 @@ class EvalReport:
     golden: str
     k: int
     embedder: str
+    granularity: str = "symbol"
     modes: list[ModeResult] = field(default_factory=list)
 
     def mode(self, name: str) -> ModeResult:
@@ -42,6 +43,7 @@ class EvalReport:
             "golden": self.golden,
             "k": self.k,
             "embedder": self.embedder,
+            "granularity": self.granularity,
             "modes": {
                 m.mode: {
                     "metrics": {key: round(v, 4) for key, v in m.metrics.items()},
@@ -72,9 +74,17 @@ class EvalReport:
         return [q for q, s in self.mode(mode).per_query.items() if s.first_relevant_rank is None]
 
 
-def run_eval(searcher: Searcher, golden: GoldenSet, modes: list[str], k: int | None = None):
+def run_eval(
+    searcher: Searcher,
+    golden: GoldenSet,
+    modes: list[str],
+    k: int | None = None,
+    granularity: str = "symbol",
+) -> EvalReport:
     k = k or golden.k
-    report = EvalReport(golden=golden.name, k=k, embedder=searcher.embedder.name)
+    report = EvalReport(
+        golden=golden.name, k=k, embedder=searcher.embedder.name, granularity=granularity
+    )
     for mode in modes:
         if mode not in EVAL_MODES:
             raise ValueError(f"unknown eval mode {mode!r}; choose from {EVAL_MODES}")
@@ -85,7 +95,9 @@ def run_eval(searcher: Searcher, golden: GoldenSet, modes: list[str], k: int | N
             t0 = time.perf_counter()
             hits = searcher.search(q.query, k=k, mode=base, rerank=rerank, include_text=False)
             latencies.append((time.perf_counter() - t0) * 1000)
-            per_query[q.id] = score_query([(h.path, h.symbol) for h in hits], q.expected, k)
+            per_query[q.id] = score_query(
+                [(h.path, h.symbol) for h in hits], q.expected, k, granularity
+            )
         latencies.sort()
         report.modes.append(
             ModeResult(
