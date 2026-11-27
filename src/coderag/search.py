@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -54,28 +55,26 @@ def path_matches(path: str, pattern: str) -> bool:
     return "**/" in pattern and fnmatch.fnmatchcase(path, pattern.replace("**/", ""))
 
 
-def apply_path_prior(
-    scored: list[tuple[str, float]],
-    paths: dict[str, str],
-    spec: pathspec.PathSpec,
-    weight: float,
-) -> list[tuple[str, float]]:
-    """Scale the scores of chunks whose path matches ``spec`` by ``weight`` and re-sort.
+PROSE_LANGUAGES = frozenset({"markdown", "rst", "text"})
+_TEST_WORDS = frozenset({"test", "tests", "spec", "specs"})
+_DOC_WORDS = frozenset({"doc", "docs", "documentation", "readme", "guide"})
 
-    Negative scores (possible with cosine similarity) are pushed further down rather than up.
-    """
-    if weight == 1.0:
-        return scored
+
+def demote(score: float, weight: float) -> float:
+    """Scale a score down by ``weight``. Negative scores (cosine) move further down, not up."""
+    return score - (1.0 - weight) * abs(score)
+
+
+def apply_priors(
+    scored: list[tuple[str, float]],
+    weight_of: Callable[[str], float],
+) -> list[tuple[str, float]]:
+    """Multiply each chunk's score by ``weight_of(chunk_id)`` and re-sort, keeping ties stable."""
     out = []
     for cid, score in scored:
-        if spec.match_file(paths.get(cid, "")):
-            score = score - (1.0 - weight) * abs(score)
-        out.append((cid, score))
+        w = weight_of(cid)
+        out.append((cid, demote(score, w) if w != 1.0 else score))
     return sorted(out, key=lambda kv: -kv[1])
-
-
-def _mentions_tests(query: str) -> bool:
-    return any(t in ("test", "tests", "spec", "specs") for t in tokenize(query))
 
 
 class Searcher:
@@ -106,7 +105,7 @@ class Searcher:
 
     # Retrievers --------------------------------------------------------------------------
 
-    def _vector(self, query: str, n: int, filters: Filters, paths: dict[str, str]):
+    def _vector(self, query: str, n: int, filters: Filters, metas: dict[str, dict[str, Any]]):
         where = build_where(filters.language, filters.kind)
         # Chroma can't filter by glob, so over-fetch and filter here.
         fetch = n * 4 if filters.path_glob else n
@@ -114,16 +113,33 @@ class Searcher:
         out = []
         for cid, score, meta in hits:
             if filters.accepts(meta):
-                paths[cid] = str(meta.get("path", ""))
+                metas[cid] = meta
                 out.append((cid, score))
         return out[:n]
 
-    def _bm25(self, query: str, n: int, filters: Filters, paths: dict[str, str]):
+    def _bm25(self, query: str, n: int, filters: Filters, metas: dict[str, dict[str, Any]]):
         accept = filters.accepts if filters.active else None
         hits = self.bm25.search(query, n, accept)
         for cid, _ in hits:
-            paths[cid] = str(self.bm25.meta(cid).get("path", ""))
+            metas[cid] = self.bm25.meta(cid)
         return hits
+
+    def _prior(self, query: str, metas: dict[str, dict[str, Any]]) -> Callable[[str], float]:
+        """Per-chunk score multiplier: demote tests and prose unless the query asks for them."""
+        words = set(tokenize(query))
+        test_w = 1.0 if words & _TEST_WORDS else self.cfg.search.test_weight
+        doc_w = 1.0 if words & _DOC_WORDS else self.cfg.search.doc_weight
+
+        def weight_of(cid: str) -> float:
+            meta = metas.get(cid, {})
+            w = 1.0
+            if test_w != 1.0 and self._test_spec.match_file(str(meta.get("path", ""))):
+                w *= test_w
+            if doc_w != 1.0 and meta.get("language") in PROSE_LANGUAGES:
+                w *= doc_w
+            return w
+
+        return weight_of
 
     # Public API --------------------------------------------------------------------------
 
@@ -147,14 +163,14 @@ class Searcher:
 
         n = max(self.cfg.search.candidates, k)
         ranks: dict[str, dict[str, int]] = {}
-        paths: dict[str, str] = {}
+        metas: dict[str, dict[str, Any]] = {}
         lists: list[list[tuple[str, float]]] = []
         if mode in ("vector", "hybrid"):
-            lists.append(self._vector(query, n, filters, paths))
+            lists.append(self._vector(query, n, filters, metas))
             for r, (cid, _) in enumerate(lists[-1], 1):
                 ranks.setdefault(cid, {})["vector"] = r
         if mode in ("bm25", "hybrid"):
-            lists.append(self._bm25(query, n, filters, paths))
+            lists.append(self._bm25(query, n, filters, metas))
             for r, (cid, _) in enumerate(lists[-1], 1):
                 ranks.setdefault(cid, {})["bm25"] = r
 
@@ -165,8 +181,7 @@ class Searcher:
         else:
             scored = lists[0]  # raw cosine similarity or BM25 score
 
-        if not _mentions_tests(query):
-            scored = apply_path_prior(scored, paths, self._test_spec, self.cfg.search.test_weight)
+        scored = apply_priors(scored, self._prior(query, metas))
 
         if rerank:
             scored = self._apply_rerank(query, scored, k)

@@ -63,6 +63,9 @@ class SearchConfig:
     # to outrank the implementation. Their scores are multiplied by this factor (1.0 turns
     # the demotion off). Queries that mention "test" are left alone.
     test_weight: float = 0.5
+    # Same idea for prose (Markdown, reST, plain text): a README paragraph that describes a
+    # function shares its vocabulary and often outranks it. 1.0 disables.
+    doc_weight: float = 0.5
     test_patterns: list[str] = field(
         default_factory=lambda: [
             "tests/",

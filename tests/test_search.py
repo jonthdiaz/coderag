@@ -1,9 +1,15 @@
-import pathspec
 import pytest
 
 from coderag.embeddings import HashEmbedder
 from coderag.indexer import Indexer
-from coderag.search import Filters, IndexNotFound, Searcher, apply_path_prior, path_matches
+from coderag.search import (
+    Filters,
+    IndexNotFound,
+    Searcher,
+    apply_priors,
+    demote,
+    path_matches,
+)
 
 
 @pytest.fixture
@@ -106,15 +112,14 @@ def test_path_glob_matching():
     assert not path_matches("docs/x.md", "src/**")
 
 
-def test_path_prior_demotes_tests_and_keeps_negative_scores_down():
-    spec = pathspec.GitIgnoreSpec.from_lines(["tests/", "*_test.go"])
-    scored = [("t", 1.0), ("impl", 0.8), ("neg_test", -0.2), ("neg", -0.1)]
-    paths = {"t": "tests/test_a.py", "impl": "src/a.py", "neg_test": "x_test.go", "neg": "b.go"}
-    out = apply_path_prior(scored, paths, spec, weight=0.5)
+def test_priors_reorder_and_keep_negative_scores_down():
+    scored = [("t", 1.0), ("impl", 0.8), ("neg", -0.1), ("neg_test", -0.2)]
+    weights = {"t": 0.5, "neg_test": 0.5}
+    out = apply_priors(scored, lambda cid: weights.get(cid, 1.0))
     assert [cid for cid, _ in out] == ["impl", "t", "neg", "neg_test"]
     assert dict(out)["t"] == pytest.approx(0.5)
-    assert dict(out)["neg_test"] < -0.2
-    assert apply_path_prior(scored, paths, spec, weight=1.0) == scored
+    assert demote(-0.2, 0.5) < -0.2
+    assert apply_priors(scored, lambda _cid: 1.0) == scored
 
 
 def test_tests_rank_below_implementation_unless_asked_for(sample_repo, config):
@@ -134,3 +139,20 @@ def test_tests_rank_below_implementation_unless_asked_for(sample_repo, config):
     assert s.search("normalize email", k=2, mode="bm25")[0].path == "users/store.py"
     asked = s.search("test normalize email", k=2, mode="bm25")
     assert asked[0].path == "tests/test_store.py"
+
+
+def test_prose_ranks_below_code_unless_docs_are_asked_for(sample_repo, config):
+    (sample_repo / "docs" / "users.md").write_text(
+        "# Normalize email\n\nnormalize_email: normalize the email (lowercase the email).\n"
+    )
+    emb = HashEmbedder(dim=config.embedding.dim)
+    Indexer(sample_repo, config, embedder=emb).run()
+
+    config.search.doc_weight = 1.0
+    plain = Searcher(sample_repo, config, embedder=emb).search("normalize email", k=2, mode="bm25")
+    assert plain[0].path == "docs/users.md"
+
+    config.search.doc_weight = 0.5
+    s = Searcher(sample_repo, config, embedder=emb)
+    assert s.search("normalize email", k=2, mode="bm25")[0].path == "users/store.py"
+    assert s.search("docs normalize email", k=2, mode="bm25")[0].path == "docs/users.md"

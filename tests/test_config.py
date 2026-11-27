@@ -10,6 +10,7 @@ def test_defaults():
     assert cfg.embedding.provider == "hash"
     assert cfg.index.dir == ".coderag"
     assert cfg.search.test_weight == 0.5 and "tests/" in cfg.search.test_patterns
+    assert cfg.search.doc_weight == 0.5
 
 
 def test_toml_then_env_override(tmp_path):
