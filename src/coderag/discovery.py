@@ -69,8 +69,7 @@ LOCKFILES = frozenset(
 )
 
 # Filename patterns that are almost always machine output.
-GENERATED_PATTERNS = pathspec.PathSpec.from_lines(
-    "gitwildmatch",
+GENERATED_PATTERNS = pathspec.GitIgnoreSpec.from_lines(
     [
         "*.min.js",
         "*.min.css",
