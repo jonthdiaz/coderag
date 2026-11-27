@@ -1,0 +1,73 @@
+[project]
+name = "coderag"
+version = "0.1.0"
+description = "Hybrid (BM25 + vector) code search with an evaluation harness and an MCP server."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Jonathan Diaz" }]
+requires-python = ">=3.11"
+keywords = ["code-search", "rag", "bm25", "mcp", "retrieval", "evaluation"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+    "Topic :: Text Processing :: Indexing",
+]
+dependencies = [
+    "chromadb>=1.0,<2",
+    "httpx>=0.27",
+    "mcp>=1.9",
+    "pathspec>=0.12",
+    "pyyaml>=6.0",
+    "tree-sitter>=0.24",
+    "tree-sitter-go>=0.23",
+    "tree-sitter-javascript>=0.23",
+    "tree-sitter-python>=0.23",
+    "tree-sitter-typescript>=0.23",
+]
+
+[project.optional-dependencies]
+rerank = ["flashrank>=0.2.9"]
+
+[project.scripts]
+coderag = "coderag.cli:main"
+
+[project.urls]
+Repository = "https://github.com/jonthdiaz/coderag"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/coderag"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = [
+    "ignore::DeprecationWarning:chromadb.*",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["tests/fixtures"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B011"]

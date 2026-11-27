@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# coderag's own index when run against this repo
+.coderag/
+
+# Eval output written by `make eval`
+eval-results/
+
+# Editors
+.idea/
+.vscode/
+*.swp
+.DS_Store
