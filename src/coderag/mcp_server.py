@@ -122,12 +122,30 @@ def build_server(service: CodeRagService) -> MCPServer:
         kind: str | None = None,
         include_code: bool = True,
     ) -> dict[str, Any]:
-        """Search the indexed repository.
+        """Find code in the indexed repository by keyword or by meaning.
 
-        mode: "hybrid" (default, BM25 + vectors fused with RRF), "vector" or "bm25".
-        language: python, go, typescript, javascript, markdown, ...
-        path_glob: e.g. "src/**" or "*.go". kind: function, method, class, type, module,
-        section or text.
+        Use this first to locate where something is implemented. Read-only.
+
+        Args:
+            query: what to look for, either an identifier ("parseConfig") or a
+                plain-language question ("where do settings get loaded").
+            k: number of results to return, 1 to 50 (default 10).
+            mode: "hybrid" (default, BM25 and vector rankings fused with RRF),
+                "vector" for paraphrased questions, or "bm25" for exact names.
+            language: only return chunks in this language, e.g. python, go,
+                typescript, javascript, markdown.
+            path_glob: only return chunks whose path matches, e.g. "src/**" or "*.go".
+            kind: only return this chunk kind: function, method, class, type,
+                module, section or text.
+            include_code: include each chunk's text (default true); set false for
+                a short list of locations.
+
+        Returns:
+            {query, mode, count, results}. Each result has chunk_id, path,
+            language, kind, symbol, start_line, end_line, score, ranks (position
+            in each retriever before fusion) and text. Pass chunk_id to get_chunk
+            to re-read a hit. Fails if the repository has not been indexed yet;
+            call reindex first.
         """
         return _guarded(
             service.search_code, query, k, mode, language, path_glob, kind, include_code
